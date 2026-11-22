@@ -858,6 +858,13 @@ main.start input {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+.wood-bar h1 {
+  white-space: nowrap;
+}
+.mobile .wood-bar h1 {
+  font-size: 1.15rem;
 }
 .icon-btn {
   width: 44px;

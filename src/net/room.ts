@@ -13,6 +13,7 @@ import {
   uniqueName,
 } from './lobby';
 import { type Pick, type RoomMember, type ToGuest, parseToGuest, parseToHost } from './protocol';
+import type { LinkStats, PeerNet } from './stats';
 import { type HostEndpoint, type Link, NetError, type Network } from './transport';
 
 /**
@@ -44,6 +45,8 @@ export class HostRoom {
   private conns = new Map<string, GuestConn>();
   private timer: ReturnType<typeof setInterval>;
   private lastTick = Date.now();
+  /** ゲーム中に通信が切れた回数（端末ごと） */
+  private drops = new Map<string, number>();
 
   /** 部屋の様子が変わった（参加・退出・通信切れ） */
   onChange: () => void = () => {};
@@ -177,11 +180,24 @@ export class HostRoom {
       () => {
         if (!clientId || this.conns.get(clientId) !== conn) return;
         this.conns.delete(clientId);
+        if (this.started) this.drops.set(clientId, (this.drops.get(clientId) ?? 0) + 1);
         this.members = leave(this.members, clientId, this.started);
         if (!this.started) this.sendRoom();
         else this.broadcast({ t: 'presence', offline: this.offline() });
         this.onChange();
       },
+    );
+  }
+
+  /** 友達ごとのつながり方（診断用）。通信が切れている人も、切れた回数を出すため並べる */
+  async netStats(): Promise<PeerNet[]> {
+    const guests = this.members.slice(1);
+    return Promise.all(
+      guests.map(async (m) => {
+        const link = this.conns.get(m.clientId)?.link;
+        const stats = link?.stats ? await link.stats() : null;
+        return { name: m.name, stats, drops: this.drops.get(m.clientId) ?? 0 };
+      }),
     );
   }
 
@@ -268,6 +284,11 @@ export class GuestRoom {
 
   sendAction(action: Action) {
     this.link.send({ t: 'action', action });
+  }
+
+  /** ホストとのつながり方（診断用） */
+  async stats(): Promise<LinkStats | null> {
+    return this.link.stats ? this.link.stats() : null;
   }
 
   /** 画面に戻ってきた・眠りから覚めた：待ち時間を数え直して、すぐ確認を送る */

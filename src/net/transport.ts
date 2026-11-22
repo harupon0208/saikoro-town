@@ -1,3 +1,5 @@
+import { type LinkStats, readStats } from './stats';
+
 // 端末どうしをつなぐ部分。本番は PeerJS（WebRTC）。開発サーバーで ?net=local を付けると、
 // 同じブラウザのタブどうしを BroadcastChannel でつなぐ（自動テスト用。本番ビルドには入らない）
 
@@ -6,6 +8,8 @@ export interface Link {
   send(msg: unknown): void;
   close(): void;
   setHandlers(onMessage: (msg: unknown) => void, onClose: () => void): void;
+  /** つながり方（直接か中継か）。調べられない通信方式では無い */
+  stats?: () => Promise<LinkStats | null>;
 }
 
 export interface HostEndpoint {
@@ -122,6 +126,13 @@ function wrapConn(conn: DataConnection, onClosed?: () => void): Link {
   conn.on('iceStateChanged', (s) => {
     if (s === 'failed' || s === 'closed') l.remoteClosed();
   });
+  l.link.stats = async () => {
+    try {
+      return readStats((await conn.peerConnection.getStats()) as unknown as Parameters<typeof readStats>[0]);
+    } catch {
+      return null;
+    }
+  };
   return l.link;
 }
 

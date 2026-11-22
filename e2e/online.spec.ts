@@ -130,6 +130,33 @@ test.describe('オンライン対戦', () => {
     await expect(h.getByTestId('dice-total')).toHaveText('1');
   });
 
+  test('見出しの通信の札：タップすると相手ごとの様子と、切れた回数が見られる', async ({ context, isMobile }) => {
+    const { host, guest } = await startTwo(context);
+    const h = host.page;
+    const g = guest.page;
+    // 同じブラウザのタブどうし（自動テスト用の通信）は経路を調べられないので「確認中」
+    // スマホは 📶 だけ（詳しくは読み上げ用の名前とタップで）
+    await expect(g.getByTestId('net-badge')).toHaveAttribute('aria-label', /確認中/);
+    await expect(h.getByTestId('net-badge')).toHaveAttribute('aria-label', /確認中/);
+    await h.locator('.wood-bar').screenshot({ path: `test-results/net-badge-${isMobile ? 'mobile' : 'desktop'}.png` });
+
+    await g.getByTestId('net-badge').click();
+    await expect(g.getByTestId('net-list')).toContainText('ホスト（ホスト）');
+    await expect(g.getByTestId('net-list')).toContainText('切れた回数 0回');
+    await g.getByRole('button', { name: '閉じる' }).click();
+
+    // 友達が一度切れて入り直す → ホストの札に「切断1」
+    await g.reload();
+    await joinRoom(g, 'アキ');
+    await expect(g.getByTestId('table')).toBeVisible();
+    await expect(h.getByTestId('net-badge')).toHaveAttribute('aria-label', /切断1/, { timeout: 8000 });
+    if (isMobile) await expect(h.getByTestId('net-badge')).toHaveText('📶 1');
+    await h.getByTestId('net-badge').click();
+    await expect(h.getByTestId('net-list')).toContainText('アキ');
+    await expect(h.getByTestId('net-list')).toContainText('切れた回数 1回');
+    expect(host.errors).toEqual([]);
+  });
+
   test('始まった部屋には新しい人は入れない', async ({ context }) => {
     await startTwo(context);
     const late = await openTab(context);

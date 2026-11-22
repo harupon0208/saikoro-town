@@ -38,6 +38,11 @@ test('別々のブラウザ（別の端末のつもり）で、本物の通信�
   await first.getByRole('button', { name: '何も買わない' }).click();
   await expect(second.getByRole('button', { name: '1個振る' })).toBeVisible({ timeout: 15000 });
 
+  // 通信の札：本物の通信では「直接」か「中継」が読める
+  for (const p of [h, g]) await expect(p.getByTestId('net-badge')).toHaveAttribute('aria-label', /直接|中継/, { timeout: 15000 });
+  console.log('host:', await h.getByTestId('net-badge').getAttribute('aria-label'));
+  console.log('guest:', await g.getByTestId('net-badge').getAttribute('aria-label'));
+
   await hostCtx.close();
   await guestCtx.close();
 });

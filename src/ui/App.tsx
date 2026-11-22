@@ -7,6 +7,7 @@ import type { Action, FacilityId, GameConfig, GameEvent, GameOptions, GameState,
 import { HOST_ID, isRoomCode, seatOf, seatsFor } from '../net/lobby';
 import type { RoomMember } from '../net/protocol';
 import { GuestRoom, type GuestHandlers, HostRoom, getClientId } from '../net/room';
+import type { NetInfo } from '../net/stats';
 import { defaultNetwork } from '../net/transport';
 import { type Step, accumulateRollEvents, buildSteps, viewAt } from './anim/timeline';
 import { GameScreen } from './GameScreen';
@@ -101,6 +102,9 @@ export function App() {
   const [connIssue, setConnIssue] = useState<ConnIssue | null>(null);
   const connIssueRef = useRef(connIssue);
   connIssueRef.current = connIssue;
+  /** 通信の診断（直接か中継か・切れた回数）。友達側の切れた回数は dropsRef で数える */
+  const [net, setNet] = useState<NetInfo | null>(null);
+  const dropsRef = useRef(0);
   const [name, setName] = useState(loadName);
   const [, setRoomTick] = useState(0);
   const onlineRef = useRef<Online | null>(null);
@@ -331,6 +335,35 @@ export function App() {
     return () => window.removeEventListener('pagehide', onHide);
   }, []);
 
+  // 通信の診断を5秒ごとに読む（直接か中継か・往復時間・切れた回数）
+  useEffect(() => {
+    if (!online) {
+      setNet(null);
+      dropsRef.current = 0;
+      return;
+    }
+    let alive = true;
+    const poll = async () => {
+      const o = onlineRef.current;
+      if (!o) return;
+      let info: NetInfo;
+      if (o.role === 'host') info = { role: 'host', peers: await o.room.netStats() };
+      else {
+        const stats = o.room ? await o.room.stats() : null;
+        const host = authRef.current?.players.find((p) => p.owner === HOST_ID)?.name ?? 'ホスト';
+        info = { role: 'guest', peers: [{ name: host, stats, drops: dropsRef.current }] };
+      }
+      if (alive) setNet(info);
+    };
+    void poll();
+    const t = setInterval(() => void poll(), 5000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+    // 通信切れ・つなぎ直しが起きたら、すぐ読み直す
+  }, [online, connIssue, offline]);
+
   // 画面に戻ってきたら：待ち時間を数え直してすぐ確認する。友達側で切れたままなら、つなぎ直す
   useEffect(() => {
     const onVisible = () => {
@@ -430,6 +463,7 @@ export function App() {
     },
     onLost: () => {
       if (onlineRef.current?.role === 'guest') onlineRef.current.room = null;
+      if (authRef.current) dropsRef.current += 1;
       void reconnect(code);
     },
   });
@@ -577,6 +611,7 @@ export function App() {
         viewerId={online ? mineRef.current : undefined}
         offline={offline}
         onLeaveRoom={online ? leaveOnline : undefined}
+        net={net}
       />
       {overlay}
     </>

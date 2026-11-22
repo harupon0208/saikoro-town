@@ -17,6 +17,8 @@ import type { Settings } from './settings';
 import { HARBOR_RULES_URL } from './OptionsPicker';
 import { playSound } from './sound/synth';
 import { useMediaQuery } from './useMediaQuery';
+import type { NetInfo } from '../net/stats';
+import { NetBadge, NetSheet } from './NetBadge';
 
 interface Props {
   /** 画面に出す状態（再生中は途中の状態） */
@@ -40,6 +42,8 @@ interface Props {
   offline?: number[];
   /** オンライン対戦：部屋を出る */
   onLeaveRoom?: () => void;
+  /** オンライン対戦：通信の診断（直接か中継か・切れた回数） */
+  net?: NetInfo | null;
 }
 
 const NO_OFFLINE: number[] = [];
@@ -85,7 +89,7 @@ function makeFx(step: Step | null, stepKey: number, speed: Speed): Fx {
 
 export function GameScreen(props: Props) {
   const { game, step, stepKey, speed, rollEvents, cpuPick, dispatch, onSkip, settings, onSettings, onExit } = props;
-  const { viewerId, offline = NO_OFFLINE, onLeaveRoom } = props;
+  const { viewerId, offline = NO_OFFLINE, onLeaveRoom, net } = props;
   const online = viewerId !== undefined;
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const playing = step !== null;
@@ -107,6 +111,7 @@ export function GameScreen(props: Props) {
   const [tab, setTab] = useState<Tab>('market');
   const [detail, setDetail] = useState<CardId | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showNet, setShowNet] = useState(false);
 
   // 建設フェーズになったら自動で市場タブを開く
   useEffect(() => {
@@ -163,6 +168,7 @@ export function GameScreen(props: Props) {
       <header className="wood-bar">
         <h1>{logo ? <img src={logo} alt="サイコロタウン" /> : 'サイコロタウン'}</h1>
         <span className="header-right">
+          {net && net.peers.length > 0 && <NetBadge net={net} compact={!isDesktop} onClick={() => setShowNet(true)} />}
           <span data-testid="phase">
             ターン {game.turn} ・ {PHASE_LABELS[game.phase]}
           </span>
@@ -289,6 +295,7 @@ export function GameScreen(props: Props) {
         <BusinessSheet key={turnKey} game={game} me={viewer} dispatch={dispatch} />
       )}
 
+      {showNet && net && <NetSheet net={net} onClose={() => setShowNet(false)} />}
       {showSettings && (
         <SettingsSheet
           harbor={!!game.options?.expansions.includes('harbor')}
