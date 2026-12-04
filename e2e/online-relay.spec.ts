@@ -2,7 +2,8 @@ import { type Browser, type Page, expect, test } from '@playwright/test';
 
 // 中継サーバー（relay/ を自分のPCで動かしたもの。playwright.config.ts が起動する）を通してのオンライン対戦。
 // ホストと友達は別々のブラウザ（別の端末のつもり）。部屋コードは毎回ちがうので、画面から読む。
-const RELAY = 'ws://127.0.0.1:8787';
+// E2E_RELAY=wss://... を付けると、本番の中継サーバーで試せる
+const RELAY = process.env.E2E_RELAY ?? 'ws://127.0.0.1:8787';
 
 async function device(browser: Browser) {
   const ctx = await browser.newContext();
@@ -65,10 +66,12 @@ async function playOneTurn(a: Page, b: Page) {
   const aFirst = await a.getByRole('button', { name: '1個振る' }).isVisible().catch(() => false);
   const [first, second] = aFirst ? [a, b] : [b, a];
   await first.getByRole('button', { name: '1個振る' }).click({ timeout: 15000 });
-  const total = first.getByTestId('dice-total');
-  await expect(total).toHaveText(/^\d/);
-  await expect(second.getByTestId('dice-total')).toHaveText((await total.textContent())!.trim());
-  await first.getByRole('button', { name: '何も買わない' }).click();
+  // 振った結果がホストから戻ってくるまで待つ（友達の画面は、ホストを通ってから変わる）
+  const done = first.getByRole('button', { name: '何も買わない' });
+  await expect(done).toBeVisible({ timeout: 15000 });
+  const total = (await first.getByTestId('dice-total').textContent())!.trim();
+  await expect(second.getByTestId('dice-total')).toHaveText(total);
+  await done.click();
   await expect(second.getByRole('button', { name: '1個振る' })).toBeVisible({ timeout: 15000 });
 }
 

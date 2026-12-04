@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// 本物の PeerJS（インターネット経由）でつながるかの確認。ネットにつながっているときだけ手で動かす：
+// 本番の中継サーバー（Cloudflare。インターネット経由）でつながるかの確認。ネットにつながっているときだけ手で動かす：
 //   ONLINE_REAL=1 npx playwright test e2e/online-real.spec.ts --project=desktop
 test.skip(!process.env.ONLINE_REAL, 'ONLINE_REAL=1 のときだけ');
 
@@ -38,8 +38,8 @@ test('別々のブラウザ（別の端末のつもり）で、本物の通信�
   await first.getByRole('button', { name: '何も買わない' }).click();
   await expect(second.getByRole('button', { name: '1個振る' })).toBeVisible({ timeout: 15000 });
 
-  // 通信の札：本物の通信では「直接」か「中継」が読める
-  for (const p of [h, g]) await expect(p.getByTestId('net-badge')).toHaveAttribute('aria-label', /直接|中継/, { timeout: 15000 });
+  // 通信の札：本番のサーバーを通っている
+  for (const p of [h, g]) await expect(p.getByTestId('net-badge')).toHaveAttribute('aria-label', /サーバー/, { timeout: 15000 });
   console.log('host:', await h.getByTestId('net-badge').getAttribute('aria-label'));
   console.log('guest:', await g.getByTestId('net-badge').getAttribute('aria-label'));
 

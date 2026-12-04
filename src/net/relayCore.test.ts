@@ -119,15 +119,17 @@ describe('中継サーバー', () => {
     expect(connect('host', 'X', HOLD_MS + 1).peer).not.toBeNull();
   });
 
-  it('同じホストが、古いつながりが残っているうちに入り直したら、古いほうを閉じる（友達は閉じない）', () => {
+  it('同じホストが、古いつながりが残っているうちに入り直したら、古いほうを閉じ、友達には入り直してもらう', () => {
     const { connect, drop } = room();
     const h = connect('host', 'T');
     const g = connect('guest');
     const h2 = connect('host', 'T');
     expect(h.sock.closedWith).toBe(CLOSE_REPLACED);
+    // 新しいホストは前の友達を知らないので、友達は閉じる（自動で入り直してくる）
+    expect(g.sock.closedWith).toBe(CLOSE_HOST_GONE);
     drop(h.peer!);
-    expect(g.sock.closedWith).toBeNull();
     expect(h2.peer).not.toBeNull();
+    expect(connect('guest').peer).not.toBeNull();
   });
 
   it('おかしなメッセージは無視する', () => {

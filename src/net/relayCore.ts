@@ -78,6 +78,9 @@ export class RelayRoom {
       }
       // 同じホストが入り直した：古いつながりは閉じる
       if (cur) cur.sock.close(CLOSE_REPLACED, 'replaced');
+      // 前のホストとつながっていた友達は、新しいホストを知らない。いったん閉じて入り直してもらう
+      // （友達の端末は自動でつなぎ直し、同じ席に戻る）
+      for (const p of this.peers()) if (p.att.role === 'guest') p.sock.close(CLOSE_HOST_GONE, 'host back');
       this.memo.token = token;
       this.memo.hostLeftAt = null;
       this.saveMemo();

@@ -38,6 +38,9 @@ const INVITED_CODE = (() => {
   return v && isRoomCode(v) ? v : null;
 })();
 
+/** 友達側：操作を送って返事がないとき、もう一度押せるようになるまで */
+const RESEND_MS = 3000;
+
 /** 友達側：通信が切れたとき、自動でつなぎ直し続ける時間 */
 const RECONNECT_FOR_MS = 120_000;
 
@@ -126,7 +129,12 @@ export function App() {
   /** オンラインでの自分の席 */
   const mineRef = useRef<number | undefined>(undefined);
   /** 友達側：操作を送って、返事（新しい状態）を待っている */
-  const sentRef = useRef(false);
+  /**
+   * 友達側：操作を送った時刻（返事の状態が届いたら null）。送っている間は二重に送らない。
+   * つながり直しの瞬間に操作が届かなかったときのため、3秒返事がなければもう一度押せる
+   * （両方届いても、ホストは今できない操作を受け付けず、今の状態を送り直すだけ）
+   */
+  const sentRef = useRef<number | null>(null);
 
   const show = (s: GameState | null) => {
     shownRef.current = s;
@@ -195,8 +203,8 @@ export function App() {
     if (!cur || playbackRef.current || !isValidAction(cur, action)) return;
     const o = onlineRef.current;
     if (o?.role === 'guest') {
-      if (sentRef.current || !o.room) return;
-      sentRef.current = true;
+      if ((sentRef.current !== null && Date.now() - sentRef.current < RESEND_MS) || !o.room) return;
+      sentRef.current = Date.now();
       o.room.sendAction(action);
       return;
     }
@@ -440,7 +448,7 @@ export function App() {
     onState: (state, events, off) => {
       setOffline(off);
       setCpuPick(null);
-      sentRef.current = false;
+      sentRef.current = null;
       const first = authRef.current === null;
       authRef.current = state;
       mineRef.current = seatOf(state, clientId);
@@ -502,7 +510,7 @@ export function App() {
             return;
           }
           o.room = room;
-          sentRef.current = false;
+          sentRef.current = null;
           setConnIssue(null);
           return;
         } catch {
