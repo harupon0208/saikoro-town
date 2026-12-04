@@ -1,0 +1,12 @@
+// サイコロタウンの中継サーバー（Cloudflare Workers + Durable Objects）。部屋コードごとに Room が1つ動く
+{
+  "name": "saikoro-town-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  // 無料プランで使える SQLite 版の Durable Object
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "observability": { "enabled": true }
+}

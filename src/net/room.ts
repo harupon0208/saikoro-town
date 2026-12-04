@@ -33,6 +33,22 @@ const SLEPT_MS = PING_MS * 2.5;
 interface GuestConn {
   link: Link;
   lastSeen: number;
+  /** 返事待ちの ping を送った時刻と、最後に測った往復時間（診断用） */
+  pingAt: number | null;
+  rtt: number | null;
+}
+
+/** 返事待ちでなければ ping を送り、送った時刻を覚える（往復時間を測る） */
+function sendPing(c: { link: Link; pingAt: number | null }, now: number) {
+  if (c.pingAt === null || now - c.pingAt > 10000) c.pingAt = now;
+  c.link.send({ t: 'ping' });
+}
+
+/** pong が届いた：往復時間を測る */
+function gotPong(c: { pingAt: number | null; rtt: number | null }) {
+  if (c.pingAt === null) return;
+  c.rtt = Date.now() - c.pingAt;
+  c.pingAt = null;
 }
 
 export class HostRoom {
@@ -142,7 +158,7 @@ export class HostRoom {
 
   private accept(link: Link) {
     let clientId: string | null = null;
-    const conn: GuestConn = { link, lastSeen: Date.now() };
+    const conn: GuestConn = { link, lastSeen: Date.now(), pingAt: null, rtt: null };
     link.setHandlers(
       (raw) => {
         conn.lastSeen = Date.now();
@@ -160,6 +176,8 @@ export class HostRoom {
           // 同じ端末の古いつながりは閉じる
           const old = this.conns.get(clientId);
           this.conns.set(clientId, conn);
+          // 切れたと気づく前に入り直してきた：これも1回の通信切れとして数える
+          if (old && this.started) this.drops.set(clientId, (this.drops.get(clientId) ?? 0) + 1);
           old?.link.close();
           this.members = r.members;
           if (!this.started) this.count = Math.max(this.count, minCount(this.members));
@@ -170,6 +188,8 @@ export class HostRoom {
           this.onChange();
         } else if (msg.t === 'ping') {
           link.send({ t: 'pong' } satisfies ToGuest);
+        } else if (msg.t === 'pong') {
+          gotPong(conn);
         } else if (msg.t === 'action' && clientId) {
           const g = this.game;
           if (g && canControl(g, clientId, msg.action) && this.isValid(g, msg.action)) this.onAction(msg.action);
@@ -194,8 +214,10 @@ export class HostRoom {
     const guests = this.members.slice(1);
     return Promise.all(
       guests.map(async (m) => {
-        const link = this.conns.get(m.clientId)?.link;
-        const stats = link?.stats ? await link.stats() : null;
+        const conn = this.conns.get(m.clientId);
+        let stats = conn?.link.stats ? await conn.link.stats() : null;
+        // 経路から往復時間が分からないとき（サーバー経由）は、ping の往復で測ったものを使う
+        if (stats && stats.rtt === null && conn) stats = { ...stats, rtt: conn.rtt };
         return { name: m.name, stats, drops: this.drops.get(m.clientId) ?? 0 };
       }),
     );
@@ -207,7 +229,7 @@ export class HostRoom {
     this.lastTick = now;
     for (const c of this.conns.values()) {
       c.lastSeen = now;
-      c.link.send({ t: 'ping' } satisfies ToGuest);
+      sendPing(c, now);
     }
   }
 
@@ -220,7 +242,7 @@ export class HostRoom {
     this.lastTick = now;
     for (const c of [...this.conns.values()]) {
       if (now - c.lastSeen > HOST_DEAD_MS) c.link.close();
-      else c.link.send({ t: 'ping' } satisfies ToGuest);
+      else sendPing(c, now);
     }
   }
 
@@ -256,6 +278,7 @@ export class GuestRoom {
   private lastSeen = Date.now();
   private lastTick = Date.now();
   private timer: ReturnType<typeof setInterval>;
+  private ping: { link: Link; pingAt: number | null; rtt: number | null };
 
   private constructor(
     private readonly link: Link,
@@ -266,6 +289,7 @@ export class GuestRoom {
       (raw) => this.receive(raw),
       () => this.end(() => h.onLost()),
     );
+    this.ping = { link, pingAt: null, rtt: null };
     this.timer = setInterval(() => this.heartbeat(), PING_MS);
   }
 
@@ -288,7 +312,8 @@ export class GuestRoom {
 
   /** ホストとのつながり方（診断用） */
   async stats(): Promise<LinkStats | null> {
-    return this.link.stats ? this.link.stats() : null;
+    const s = this.link.stats ? await this.link.stats() : null;
+    return s && s.rtt === null ? { ...s, rtt: this.ping.rtt } : s;
   }
 
   /** 画面に戻ってきた・眠りから覚めた：待ち時間を数え直して、すぐ確認を送る */
@@ -297,7 +322,7 @@ export class GuestRoom {
     const now = Date.now();
     this.lastSeen = now;
     this.lastTick = now;
-    this.link.send({ t: 'ping' });
+    sendPing(this.ping, now);
   }
 
   private heartbeat() {
@@ -310,7 +335,7 @@ export class GuestRoom {
     if (now - this.lastSeen > GUEST_DEAD_MS) {
       this.link.close();
       this.end(() => this.h.onLost());
-    } else this.link.send({ t: 'ping' });
+    } else sendPing(this.ping, now);
   }
 
   /** 自分から抜ける */
@@ -336,6 +361,7 @@ export class GuestRoom {
         this.link.send({ t: 'pong' });
         break;
       case 'pong':
+        gotPong(this.ping);
         break;
       case 'room':
         this.h.onRoom(msg.members, msg.count, msg.options);

@@ -1,3 +1,5 @@
+import { RELAY_URL } from './config';
+import { CLOSE_NOT_FOUND, CLOSE_REPLACED, CLOSE_TAKEN, HOLD_MS } from './relayCore';
 import { type LinkStats, readStats } from './stats';
 
 // 端末どうしをつなぐ部分。本番は PeerJS（WebRTC）。開発サーバーで ?net=local を付けると、
@@ -309,8 +311,198 @@ export const localNetwork: Network = {
   },
 };
 
-/** 使う通信方式。開発サーバーで ?net=local のときだけ BroadcastChannel */
+// ---------------------------------------------------------------------------
+// 中継サーバー（Cloudflare。relay/ フォルダ）。全員がサーバーに WebSocket でつなぎ、サーバーが受け渡す
+
+const SERVER_MSG = 'サーバーにつながりませんでした。電波のよい所でもう一度試してください';
+/** サーバーとのつながりが生きているかの確認（サーバーが眠ったまま返事をする） */
+const WS_PING_MS = 25000;
+const WS_DEAD_MS = 60000;
+
+function parseEnvelope(data: unknown): { k?: unknown; id?: unknown; d?: unknown } | null {
+  if (typeof data !== 'string') return null;
+  try {
+    const m = JSON.parse(data);
+    return typeof m === 'object' && m !== null ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+/** サーバーとの1本の WebSocket に、生きているかの確認を付ける。返事が来なくなったら閉じる */
+function keepAlive(ws: WebSocket): () => void {
+  let last = Date.now();
+  let tick = Date.now();
+  ws.addEventListener('message', () => (last = Date.now()));
+  const t = setInterval(() => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const now = Date.now();
+    // 端末が眠っていた（タイマーが遅れた）ときは数え直す
+    if (now - tick > WS_PING_MS * 2) last = now;
+    tick = now;
+    if (now - last > WS_DEAD_MS) ws.close(4100, 'no answer');
+    else ws.send(JSON.stringify({ k: 'ping' }));
+  }, WS_PING_MS);
+  return () => clearInterval(t);
+}
+
+const serverStats = async (): Promise<LinkStats> => ({ route: 'server', rtt: null });
+
+export function relayNetwork(base: string): Network {
+  const roomUrl = (code: string, query: string) => `${base.replace(/\/$/, '')}/room/${code}?${query}`;
+
+  return {
+    async host(code) {
+      const token = crypto.randomUUID();
+      const links = new Map<string, ReturnType<typeof makeLink>>();
+      let ws: WebSocket | null = null;
+      let ended = false;
+      let stopPing = () => {};
+      const send = (m: unknown) => {
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
+      };
+      const ep: HostEndpoint = {
+        onLink: () => {},
+        close: () => {
+          ended = true;
+          stopPing();
+          ws?.close(1000, 'bye');
+        },
+      };
+      const dropAll = () => {
+        for (const l of links.values()) l.remoteClosed();
+        links.clear();
+      };
+
+      /** サーバーにつなぐ。部屋を受け取れたら resolve */
+      const connect = () =>
+        new Promise<void>((resolve, reject) => {
+          const s = new WebSocket(roomUrl(code, `role=host&token=${token}`));
+          let ok = false;
+          s.onmessage = (e) => {
+            const m = parseEnvelope(e.data);
+            if (!m) return;
+            if (m.k === 'ok') {
+              ok = true;
+              ws = s;
+              stopPing();
+              stopPing = keepAlive(s);
+              resolve();
+            } else if (m.k === 'open' && typeof m.id === 'string') {
+              const id = m.id;
+              const l = makeLink(
+                (d) => send({ k: 'msg', id, d }),
+                () => {
+                  links.delete(id);
+                  send({ k: 'close', id });
+                },
+              );
+              l.link.stats = serverStats;
+              links.set(id, l);
+              ep.onLink(l.link);
+            } else if (m.k === 'msg' && typeof m.id === 'string') links.get(m.id)?.receive(m.d);
+            else if (m.k === 'close' && typeof m.id === 'string') {
+              const l = links.get(m.id);
+              links.delete(m.id);
+              l?.remoteClosed();
+            }
+          };
+          s.onclose = (e) => {
+            if (!ok) {
+              reject(
+                e.code === CLOSE_TAKEN
+                  ? new NetError('taken', 'この部屋コードは使われています')
+                  : new NetError('network', SERVER_MSG),
+              );
+              return;
+            }
+            if (ws !== s) return;
+            ws = null;
+            stopPing();
+            // 友達はサーバーが閉じる。自分は同じ部屋につなぎ直す（友達は自動で入り直してくる）
+            dropAll();
+            if (!ended && e.code !== CLOSE_REPLACED) void reconnect();
+          };
+        });
+
+      const reconnect = async () => {
+        const until = Date.now() + HOLD_MS;
+        while (!ended && Date.now() < until) {
+          await new Promise((r) => setTimeout(r, 1500));
+          if (ended) return;
+          try {
+            await withTimeout(connect(), TIMEOUT_MS, () => new NetError('network', SERVER_MSG));
+            return;
+          } catch (e) {
+            if (e instanceof NetError && e.kind === 'taken') return;
+          }
+        }
+      };
+
+      await withTimeout(connect(), TIMEOUT_MS, () => new NetError('network', SERVER_MSG));
+      return ep;
+    },
+
+    async join(code) {
+      let s: WebSocket | null = null;
+      try {
+        return await withTimeout(
+          new Promise<Link>((resolve, reject) => {
+            const sock = new WebSocket(roomUrl(code, 'role=guest'));
+            s = sock;
+            let l: ReturnType<typeof makeLink> | null = null;
+            let stopPing = () => {};
+            sock.onmessage = (e) => {
+              const m = parseEnvelope(e.data);
+              if (!m) return;
+              if (m.k === 'ok' && !l) {
+                l = makeLink(
+                  (d) => {
+                    if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ k: 'msg', d }));
+                  },
+                  () => {
+                    stopPing();
+                    sock.close(1000, 'bye');
+                  },
+                );
+                l.link.stats = serverStats;
+                stopPing = keepAlive(sock);
+                resolve(l.link);
+              } else if (m.k === 'msg') l?.receive(m.d);
+            };
+            sock.onclose = (e) => {
+              stopPing();
+              if (l) l.remoteClosed();
+              else
+                reject(
+                  e.code === CLOSE_NOT_FOUND
+                    ? new NetError('notFound', `部屋 ${code} が見つかりません。番号を確かめてください`)
+                    : new NetError('network', SERVER_MSG),
+                );
+            };
+          }),
+          TIMEOUT_MS,
+          () => new NetError('network', SERVER_MSG),
+        );
+      } catch (e) {
+        (s as WebSocket | null)?.close();
+        throw e;
+      }
+    },
+  };
+}
+
+/**
+ * 使う通信方式。
+ * - 開発サーバーで ?net=local：同じブラウザのタブどうし（BroadcastChannel。自動テスト用）
+ * - 開発サーバーで ?relay=ws://127.0.0.1:8787：自分のPCで動かした中継サーバー
+ * - ふだん：中継サーバー（RELAY_URL）。設定がなければ PeerJS
+ */
 export function defaultNetwork(): Network {
-  if (import.meta.env.DEV && new URLSearchParams(location.search).get('net') === 'local') return localNetwork;
+  const q = new URLSearchParams(location.search);
+  if (import.meta.env.DEV && q.get('net') === 'local') return localNetwork;
+  const devRelay = import.meta.env.DEV ? q.get('relay') : null;
+  if (devRelay) return relayNetwork(devRelay);
+  if (RELAY_URL) return relayNetwork(RELAY_URL);
   return peerNetwork;
 }

@@ -1,7 +1,10 @@
 // つながり方の診断：WebRTC の getStats() から「直接」か「中継」か、往復にかかる時間を読む。React には依存しない
 
-/** direct = 端末どうしで直接、relay = 中継サーバー（TURN）を通っている */
-export type Route = 'direct' | 'relay';
+/**
+ * direct = 端末どうしで直接、relay = WebRTC の中継サーバー（TURN）を通っている、
+ * server = サイコロタウンの中継サーバー（Cloudflare）を通っている
+ */
+export type Route = 'direct' | 'relay' | 'server';
 
 export interface LinkStats {
   route: Route;

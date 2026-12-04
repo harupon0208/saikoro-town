@@ -4,6 +4,7 @@ import { Sheet } from './components/Sheet';
 
 function routeLabel(s: LinkStats | null): string {
   if (!s) return '確認中';
+  if (s.route === 'server') return 'サーバー';
   return s.route === 'relay' ? '中継' : '直接';
 }
 
@@ -16,8 +17,9 @@ export function netSummary(net: NetInfo): { text: string; relay: boolean } {
     const s = net.peers[0].stats;
     text = routeLabel(s) + (s?.rtt != null ? ` ${s.rtt}ms` : '');
   } else {
-    const count = (r: 'direct' | 'relay') => net.peers.filter((p) => p.stats?.route === r).length;
+    const count = (r: 'direct' | 'relay' | 'server') => net.peers.filter((p) => p.stats?.route === r).length;
     const parts = [];
+    if (count('server') > 0) parts.push(`サーバー${count('server')}`);
     if (count('direct') > 0) parts.push(`直接${count('direct')}`);
     if (count('relay') > 0) parts.push(`中継${count('relay')}`);
     text = parts.join('・') || '確認中';
@@ -57,6 +59,8 @@ export function NetSheet({ net, onClose }: { net: NetInfo; onClose: () => void }
         ))}
       </ul>
       <p className="note">
+        <b>サーバー</b>：サイコロタウンの中継サーバー（Cloudflare）を通してやりとりしています。
+        <br />
         <b>直接</b>：スマホどうしで直接やりとりしています。
         <br />
         <b>中継</b>：直接つながらない回線のため、無料の中継サーバー（海外）を通っています。
