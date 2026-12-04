@@ -8,6 +8,8 @@ const HARBOR_DEFAULT_MARKET: GameOptions['market'] = 'ten';
 
 /** 港の拡張のルール説明（public/rules/harbor.html。サイトに置いてあるので誰でも見られる） */
 export const HARBOR_RULES_URL = `${import.meta.env.BASE_URL}rules/harbor.html`;
+/** 基本の遊び方（public/rules/basic.html） */
+export const BASIC_RULES_URL = `${import.meta.env.BASE_URL}rules/basic.html`;
 
 export function optionsLabel(o: GameOptions): string {
   if (!o.expansions.includes('harbor')) return '基本セット';
@@ -26,7 +28,12 @@ export function OptionsPicker({
   const harbor = value.expansions.includes('harbor');
   return (
     <>
-      <h2>バージョン</h2>
+      <h2>
+        バージョン{' '}
+        <a className="rules-link" href={BASIC_RULES_URL} target="_blank" rel="noopener">
+          遊び方を見る
+        </a>
+      </h2>
       <div className="row" role="radiogroup" aria-label="バージョン">
         <button
           role="radio"

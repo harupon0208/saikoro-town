@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5240">
+<title>遊び方｜サイコロタウン</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+  /* レイアウト：ゲームの卓（緑のフェルト）の上に、生成り色のカードを1列に並べる。スマホ1列が基本 */
+  :root {
+    --felt: #1f5240;
+    --felt-dark: #163a2d;
+    --panel: #f6efdf;
+    --card: #fffdf7;
+    --ink: #2b2118;
+    --muted: #6f604f;
+    --gold: #e3b23c;
+    --gold-edge: #9a6f12;
+    --on-felt: #f6efdf;
+    --on-felt-muted: #b4cabd;
+    --line: #e2d5bb;
+    --sea: #2a7db8;
+    --c-blue: #2563c9;
+    --c-green: #1f7a45;
+    --c-red: #c23b3b;
+    --c-purple: #6e44b8;
+    --font: 'Zen Maru Gothic', system-ui, 'Hiragino Maru Gothic ProN', 'Yu Gothic UI', sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: radial-gradient(120% 60% at 50% 0%, #2a6650 0%, var(--felt) 45%, var(--felt-dark) 100%) fixed, var(--felt);
+    color: var(--on-felt);
+    font-family: var(--font);
+    font-size: 15px;
+    line-height: 1.75;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-top: max(20px, env(safe-area-inset-top, 0px));
+    padding-bottom: max(48px, env(safe-area-inset-bottom, 0px));
+  }
+  main { max-width: 640px; margin: 0 auto; display: grid; gap: 18px; }
+
+  header.top { text-align: center; padding-block: 8px 4px; }
+  .back {
+    justify-self: start;
+    color: var(--on-felt);
+    font-weight: 700;
+    font-size: 0.9rem;
+    text-decoration: none;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.18);
+  }
+  .back:hover, .back:focus-visible { background: rgba(227, 178, 60, 0.25); outline: none; }
+  footer a { color: var(--gold); }
+  .eyebrow { font-size: 0.8rem; letter-spacing: 0.2em; color: var(--gold); font-weight: 700; }
+  h1 {
+    margin: 4px 0 6px;
+    font-size: 2rem;
+    font-weight: 900;
+    line-height: 1.3;
+    color: var(--gold);
+    text-wrap: balance;
+  }
+  .lead { margin: 0 auto; max-width: 30em; color: var(--on-felt-muted); font-weight: 500; }
+
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  nav.toc a {
+    color: var(--on-felt);
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(227, 178, 60, 0.55);
+  }
+  nav.toc a:focus-visible, nav.toc a:hover { background: rgba(227, 178, 60, 0.18); outline: none; }
+
+  section.panel {
+    background: var(--panel);
+    color: var(--ink);
+    border-radius: 14px;
+    padding: 18px 16px 20px;
+    box-shadow: inset 0 0 0 1px rgba(154, 111, 18, 0.35), 0 6px 18px rgba(0, 0, 0, 0.25);
+    min-width: 0;
+  }
+  h2 {
+    margin: 0 0 10px;
+    font-size: 1.25rem;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-wrap: balance;
+  }
+  h2 .mark {
+    flex: none;
+    width: 30px; height: 30px;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    background: var(--felt);
+    color: var(--gold);
+    font-size: 0.95rem;
+  }
+  h3 { margin: 14px 0 6px; font-size: 1.02rem; font-weight: 900; }
+  p { margin: 0 0 8px; }
+  .muted { color: var(--muted); font-size: 0.88rem; }
+  b.key { background: linear-gradient(transparent 60%, rgba(227, 178, 60, 0.45) 60%); }
+
+  /* 3つの変化 */
+  .changes { display: grid; gap: 10px; margin-top: 6px; }
+  .change {
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    gap: 10px;
+    align-items: start;
+    background: var(--card);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .change .big { font-size: 1.6rem; text-align: center; line-height: 1.2; }
+  .change b { display: block; }
+  .change span { font-size: 0.9rem; color: var(--muted); }
+
+  /* ランドマーク */
+  .lm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .lm {
+    background: var(--card);
+    border: 2px solid var(--gold-edge);
+    border-radius: 12px;
+    padding: 12px;
+    min-width: 0;
+  }
+  .lm .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .lm .name { font-size: 1.15rem; font-weight: 900; }
+  .lm .cost {
+    font-weight: 900;
+    background: var(--gold);
+    border-radius: 999px;
+    padding: 0 10px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .lm p { margin: 6px 0 0; }
+
+  /* 港のサイコロ例 */
+  .dice-demo {
+    margin-top: 10px;
+    background: var(--felt);
+    color: var(--on-felt);
+    border-radius: 12px;
+    padding: 12px;
+    display: grid;
+    gap: 8px;
+  }
+  .dice-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .die {
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    background: #fffdf7;
+    color: var(--ink);
+    display: grid; place-items: center;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,0.12);
+  }
+  .arrow { color: var(--gold); font-weight: 900; }
+  .total { font-size: 1.4rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .total.plus { color: var(--gold); }
+  .choice-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .fake-btn {
+    font: inherit;
+    font-weight: 900;
+    font-size: 0.85rem;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--ink);
+  }
+  .fake-btn.gold { background: var(--gold); }
+
+  /* 施設カード */
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .filters button {
+    font: inherit;
+    font-weight: 700;
+    font-size: 0.82rem;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 2px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .filters button[aria-pressed="true"] { background: var(--felt); border-color: var(--felt); color: var(--on-felt); }
+  .filters button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .cards { display: grid; gap: 10px; }
+  .card {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 10px;
+    background: var(--card);
+    border-radius: 12px;
+    border: 2px solid var(--line);
+    border-left-width: 6px;
+    padding: 10px 12px;
+    min-width: 0;
+  }
+  .card.blue { border-left-color: var(--c-blue); }
+  .card.green { border-left-color: var(--c-green); }
+  .card.red { border-left-color: var(--c-red); }
+  .card.purple { border-left-color: var(--c-purple); }
+  .card .emoji { font-size: 2rem; text-align: center; line-height: 1.2; }
+  .card .body { min-width: 0; }
+  .card .row1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .card .name { font-weight: 900; font-size: 1.05rem; margin-right: auto; }
+  .tag {
+    font-size: 0.72rem;
+    font-weight: 900;
+    padding: 1px 8px;
+    border-radius: 6px;
+    color: #fff;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .tag.roll { background: var(--ink); }
+  .tag.cost { background: var(--gold); color: var(--ink); }
+  .tag.blue { background: var(--c-blue); }
+  .tag.green { background: var(--c-green); }
+  .tag.red { background: var(--c-red); }
+  .tag.purple { background: var(--c-purple); }
+  .card .eff { margin: 6px 0 0; }
+  .card .note { margin: 4px 0 0; font-size: 0.82rem; color: var(--muted); }
+  .needs-harbor {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 0.75rem;
+    font-weight: 900;
+    color: var(--sea);
+  }
+
+  /* 色の意味 */
+  .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .legend div { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; }
+
+  /* 市場 */
+  .steps { margin: 6px 0 0; padding-left: 1.3em; display: grid; gap: 4px; }
+  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+  .mode { background: var(--card); border-radius: 10px; padding: 10px 12px; border: 2px solid var(--line); }
+  .mode.default { border-color: var(--gold-edge); }
+  .mode b { display: block; }
+
+  /* 順番 */
+  .order { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; counter-reset: o; }
+  .order li {
+    counter-increment: o;
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    gap: 10px;
+    align-items: start;
+  }
+  .order li::before {
+    content: counter(o);
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--felt);
+    color: var(--gold);
+    font-weight: 900;
+    font-size: 0.85rem;
+  }
+
+  .tips { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+  .tips li { background: var(--card); border-radius: 10px; padding: 10px 12px; }
+
+  footer { text-align: center; color: var(--on-felt-muted); font-size: 0.8rem; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+  }
+
+  /* 目と確率の表 */
+  .prob { width: 100%; border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  .prob th, .prob td { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .prob th { font-size: 0.75rem; color: var(--muted); font-weight: 700; }
+  .prob td.n { font-weight: 900; font-size: 1rem; width: 2em; text-align: center; }
+  .prob td.p { white-space: nowrap; width: 4.2em; }
+  .prob .e { white-space: nowrap; }
+  .table-wrap { overflow-x: auto; margin-top: 8px; }
+
+  /* 例 */
+  .example { background: var(--card); border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: 0.9rem; }
+  .example ol { margin: 4px 0 0; padding-left: 1.3em; }
+  .rules-list { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 6px; }
+  .start-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+  .start-grid div { background: var(--card); border-radius: 10px; padding: 10px 12px; text-align: center; }
+  .start-grid .big { font-size: 1.6rem; display: block; line-height: 1.3; }
+  .start-grid span { font-size: 0.85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../">← サイコロタウンで遊ぶ</a>
+  <header class="top">
+    <div class="eyebrow">サイコロタウン</div>
+    <h1>🎲 遊び方</h1>
+    <p class="lead">サイコロを振ってコインを集め、お店や畑を建てて街を育てるゲームです。ランドマークを先に4つ完成させた人の勝ち。</p>
+  </header>
+
+  <nav class="toc" aria-label="もくじ">
+    <a href="#goal">勝ち方</a>
+    <a href="#turn">手番の流れ</a>
+    <a href="#colors">カードの色</a>
+    <a href="#landmarks">ランドマーク</a>
+    <a href="#cards">施設</a>
+    <a href="#dice">目と確率</a>
+    <a href="#details">細かいルール</a>
+    <a href="#tips">コツ</a>
+  </nav>
+
+  <section class="panel" id="goal">
+    <h2><span class="mark">🏆</span>勝ち方と、はじめの準備</h2>
+    <p><b class="key">ランドマーク4つ</b>（駅・ショッピングモール・遊園地・電波塔）を、いちばん先に全部建てた人の勝ちです。</p>
+    <div class="start-grid">
+      <div><b class="big">👥</b>2〜4人<br><span>空いた席はCPU</span></div>
+      <div><b class="big">🪙</b>3コイン<br><span>全員同じ</span></div>
+      <div><b class="big">🌾🍞</b>麦畑とパン屋<br><span>1枚ずつ持って始める</span></div>
+    </div>
+  </section>
+
+  <section class="panel" id="turn">
+    <h2><span class="mark">🎲</span>手番の流れ</h2>
+    <ol class="order">
+      <li><div><b>サイコロを振る</b><br><span class="muted">はじめは1個。駅を建てると1個か2個を選べる（2個なら合計を使う）。</span></div></li>
+      <li><div><b>振り直すか決める</b><br><span class="muted">電波塔があるときだけ。1手番に1回。</span></div></li>
+      <li><div><b>収入</b><br><span class="muted">出た目と同じ数字のカードが働く。赤 → 青・緑 → 紫 の順。</span></div></li>
+      <li><div><b>建設</b><br><span class="muted">市場の施設かランドマークを<b>1つだけ</b>建てられる。建てなくてもよい。0コインなら、まず銀行から1コインもらえる。</span></div></li>
+      <li><div><b>ゾロ目なら、もう1回</b><br><span class="muted">遊園地があって、2個振りで同じ目が出たときだけ。</span></div></li>
+    </ol>
+    <div class="example">
+      <b>例：あなたがサイコロ1個で「3」を出した</b>
+      <ol>
+        <li>相手のカフェ（赤・3）が働き、あなたが相手に1コイン払う</li>
+        <li>あなたのパン屋（緑・2–3）が働き、銀行から1コインもらう</li>
+        <li>建設：コインが足りるカードを1つ建てる</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="panel" id="colors">
+    <h2><span class="mark">🎨</span>カードの色で、いつ働くかが決まる</h2>
+    <div class="changes">
+      <div class="change"><div class="big">🟦</div><div><b>青：誰の番でも</b><span>誰が振っても、その目なら持っている全員が銀行からもらえる。</span></div></div>
+      <div class="change"><div class="big">🟩</div><div><b>緑：自分の番だけ</b><span>自分で振ったときだけ、銀行からもらえる。</span></div></div>
+      <div class="change"><div class="big">🟥</div><div><b>赤：相手の番</b><span>相手がその目を出したら、<b>振った人から</b>もらえる。</span></div></div>
+      <div class="change"><div class="big">🟪</div><div><b>紫：自分の番・同じ種類は1枚まで</b><span>強力な効果。どれも目6で働く。</span></div></div>
+    </div>
+    <p class="muted" style="margin-top:10px">働く順番は <b>赤 → 青・緑 → 紫</b>。先に赤で払うので、払ったあと緑でもらう、という流れになります。</p>
+  </section>
+
+  <section class="panel" id="landmarks">
+    <h2><span class="mark">🏛️</span>ランドマーク（4つ全部で勝ち）</h2>
+    <div class="lm-grid">
+      <div class="lm">
+        <div class="head"><span class="name">🚉 駅</span><span class="cost">4コイン</span></div>
+        <p>サイコロを<b class="key">1個か2個</b>、選んで振れる。</p>
+        <p class="muted">7以上の目のカードが働くようになります。</p>
+      </div>
+      <div class="lm">
+        <div class="head"><span class="name">🛍️ ショッピングモール</span><span class="cost">10コイン</span></div>
+        <p>自分の<b class="key">☕と🏪のカード</b>の収入が、1枚につき<b class="key">+1</b>。</p>
+        <p class="muted">パン屋・コンビニ・カフェ・ファミレスが強くなります。</p>
+      </div>
+      <div class="lm">
+        <div class="head"><span class="name">🎡 遊園地</span><span class="cost">16コイン</span></div>
+        <p>2個振りで<b class="key">ゾロ目</b>が出たら、<b class="key">もう1回</b>手番。</p>
+        <p class="muted">遊園地を建てたその手番のゾロ目には使えません。</p>
+      </div>
+      <div class="lm">
+        <div class="head"><span class="name">📡 電波塔</span><span class="cost">22コイン</span></div>
+        <p>1手番に1回、<b class="key">サイコロを振り直せる</b>。</p>
+        <p class="muted">振り直したら、その目で決まり。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="cards">
+    <h2><span class="mark">🃏</span>施設（15種類）</h2>
+    <div class="filters" role="group" aria-label="色でしぼりこむ">
+      <button type="button" data-f="all" aria-pressed="true">すべて</button>
+      <button type="button" data-f="blue" aria-pressed="false">青</button>
+      <button type="button" data-f="green" aria-pressed="false">緑</button>
+      <button type="button" data-f="red" aria-pressed="false">赤</button>
+      <button type="button" data-f="purple" aria-pressed="false">紫</button>
+    </div>
+    <div class="cards" id="card-list">
+      <article class="card blue" data-color="blue">
+        <div class="emoji">🌾</div>
+        <div class="body">
+          <div class="row1"><span class="name">麦畑</span><span class="tag blue">青</span><span class="tag roll">目 1</span><span class="tag cost">1コイン</span></div>
+          <p class="eff">誰の番でも、銀行から<b>1コイン</b>。</p>
+          <p class="note">最初から1枚持っています。🌾のカード（青果市場で数える）。</p>
+        </div>
+      </article>
+      <article class="card blue" data-color="blue">
+        <div class="emoji">🐄</div>
+        <div class="body">
+          <div class="row1"><span class="name">牧場</span><span class="tag blue">青</span><span class="tag roll">目 2</span><span class="tag cost">1コイン</span></div>
+          <p class="eff">誰の番でも、銀行から<b>1コイン</b>。</p>
+          <p class="note">🐄のカード（チーズ工場で数える）。</p>
+        </div>
+      </article>
+      <article class="card green" data-color="green">
+        <div class="emoji">🍞</div>
+        <div class="body">
+          <div class="row1"><span class="name">パン屋</span><span class="tag green">緑</span><span class="tag roll">目 2–3</span><span class="tag cost">1コイン</span></div>
+          <p class="eff">自分の番に、銀行から<b>1コイン</b>。</p>
+          <p class="note">最初から1枚持っています。🏪のカード（モールで+1）。</p>
+        </div>
+      </article>
+      <article class="card red" data-color="red">
+        <div class="emoji">☕</div>
+        <div class="body">
+          <div class="row1"><span class="name">カフェ</span><span class="tag red">赤</span><span class="tag roll">目 3</span><span class="tag cost">2コイン</span></div>
+          <p class="eff">相手が3を出したら、振った人から<b>1コイン</b>。</p>
+          <p class="note">☕のカード（モールで+1）。</p>
+        </div>
+      </article>
+      <article class="card green" data-color="green">
+        <div class="emoji">🏪</div>
+        <div class="body">
+          <div class="row1"><span class="name">コンビニ</span><span class="tag green">緑</span><span class="tag roll">目 4</span><span class="tag cost">2コイン</span></div>
+          <p class="eff">自分の番に、銀行から<b>3コイン</b>。</p>
+          <p class="note">🏪のカード（モールで+1）。</p>
+        </div>
+      </article>
+      <article class="card blue" data-color="blue">
+        <div class="emoji">🌲</div>
+        <div class="body">
+          <div class="row1"><span class="name">森</span><span class="tag blue">青</span><span class="tag roll">目 5</span><span class="tag cost">3コイン</span></div>
+          <p class="eff">誰の番でも、銀行から<b>1コイン</b>。</p>
+          <p class="note">⚙️のカード（家具工場で数える）。</p>
+        </div>
+      </article>
+      <article class="card purple" data-color="purple">
+        <div class="emoji">🏟️</div>
+        <div class="body">
+          <div class="row1"><span class="name">スタジアム</span><span class="tag purple">紫</span><span class="tag roll">目 6</span><span class="tag cost">6コイン</span></div>
+          <p class="eff">自分の番に、相手全員から<b>2コイン</b>ずつ。</p>
+        </div>
+      </article>
+      <article class="card purple" data-color="purple">
+        <div class="emoji">📺</div>
+        <div class="body">
+          <div class="row1"><span class="name">テレビ局</span><span class="tag purple">紫</span><span class="tag roll">目 6</span><span class="tag cost">7コイン</span></div>
+          <p class="eff">自分の番に、<b>好きな1人</b>から<b>5コイン</b>。</p>
+          <p class="note">2人で遊ぶときは自動で相手から。</p>
+        </div>
+      </article>
+      <article class="card purple" data-color="purple">
+        <div class="emoji">🏢</div>
+        <div class="body">
+          <div class="row1"><span class="name">ビジネスセンター</span><span class="tag purple">紫</span><span class="tag roll">目 6</span><span class="tag cost">8コイン</span></div>
+          <p class="eff">自分の番に、好きな1人と<b>施設を1枚交換</b>できる。</p>
+          <p class="note">紫のカードは交換できません。交換しないことも選べます。</p>
+        </div>
+      </article>
+      <article class="card green" data-color="green">
+        <div class="emoji">🧀</div>
+        <div class="body">
+          <div class="row1"><span class="name">チーズ工場</span><span class="tag green">緑</span><span class="tag roll">目 7</span><span class="tag cost">5コイン</span></div>
+          <p class="eff">自分の番に、自分の<b>🐄の枚数 × 3コイン</b>。</p>
+          <p class="note">牧場を集めるほど強くなります。</p>
+        </div>
+      </article>
+      <article class="card green" data-color="green">
+        <div class="emoji">🪑</div>
+        <div class="body">
+          <div class="row1"><span class="name">家具工場</span><span class="tag green">緑</span><span class="tag roll">目 8</span><span class="tag cost">3コイン</span></div>
+          <p class="eff">自分の番に、自分の<b>⚙️の枚数 × 3コイン</b>。</p>
+          <p class="note">森と鉱山が⚙️のカードです。</p>
+        </div>
+      </article>
+      <article class="card blue" data-color="blue">
+        <div class="emoji">⛏️</div>
+        <div class="body">
+          <div class="row1"><span class="name">鉱山</span><span class="tag blue">青</span><span class="tag roll">目 9</span><span class="tag cost">6コイン</span></div>
+          <p class="eff">誰の番でも、銀行から<b>5コイン</b>。</p>
+          <p class="note">⚙️のカード（家具工場で数える）。</p>
+        </div>
+      </article>
+      <article class="card red" data-color="red">
+        <div class="emoji">🍽️</div>
+        <div class="body">
+          <div class="row1"><span class="name">ファミレス</span><span class="tag red">赤</span><span class="tag roll">目 9–10</span><span class="tag cost">3コイン</span></div>
+          <p class="eff">相手が9か10を出したら、振った人から<b>2コイン</b>。</p>
+          <p class="note">☕のカード（モールで+1）。</p>
+        </div>
+      </article>
+      <article class="card blue" data-color="blue">
+        <div class="emoji">🍎</div>
+        <div class="body">
+          <div class="row1"><span class="name">りんご園</span><span class="tag blue">青</span><span class="tag roll">目 10</span><span class="tag cost">3コイン</span></div>
+          <p class="eff">誰の番でも、銀行から<b>3コイン</b>。</p>
+          <p class="note">🌾のカード（青果市場で数える）。</p>
+        </div>
+      </article>
+      <article class="card green" data-color="green">
+        <div class="emoji">🥬</div>
+        <div class="body">
+          <div class="row1"><span class="name">青果市場</span><span class="tag green">緑</span><span class="tag roll">目 11–12</span><span class="tag cost">2コイン</span></div>
+          <p class="eff">自分の番に、自分の<b>🌾の枚数 × 2コイン</b>。</p>
+          <p class="note">麦畑とりんご園が🌾のカードです。</p>
+        </div>
+      </article>
+    </div>
+    <p class="muted" style="margin-top:10px">市場には各6枚（紫は遊ぶ人数分）。売り切れたカードは建てられません。</p>
+  </section>
+
+  <section class="panel" id="dice">
+    <h2><span class="mark">📊</span>目と確率</h2>
+    <p class="muted">その目が出る確率と、働くカード。2個振りは7がいちばん出やすく、2と12はめったに出ません。</p>
+    <div class="table-wrap">
+      <table class="prob">
+        <thead><tr><th>目</th><th>1個</th><th>2個</th><th>働くカード</th></tr></thead>
+        <tbody>
+<tr><td class="n">1</td><td class="p">17%</td><td class="p">—</td><td><span class="e">🌾麦畑</span></td></tr>
+<tr><td class="n">2</td><td class="p">17%</td><td class="p">3%</td><td><span class="e">🐄牧場</span>・<span class="e">🍞パン屋</span></td></tr>
+<tr><td class="n">3</td><td class="p">17%</td><td class="p">6%</td><td><span class="e">🍞パン屋</span>・<span class="e">☕カフェ</span></td></tr>
+<tr><td class="n">4</td><td class="p">17%</td><td class="p">8%</td><td><span class="e">🏪コンビニ</span></td></tr>
+<tr><td class="n">5</td><td class="p">17%</td><td class="p">11%</td><td><span class="e">🌲森</span></td></tr>
+<tr><td class="n">6</td><td class="p">17%</td><td class="p">14%</td><td><span class="e">🏟️スタジアム</span>・<span class="e">📺テレビ局</span>・<span class="e">🏢ビジネスセンター</span></td></tr>
+<tr><td class="n">7</td><td class="p">—</td><td class="p">17%</td><td><span class="e">🧀チーズ工場</span></td></tr>
+<tr><td class="n">8</td><td class="p">—</td><td class="p">14%</td><td><span class="e">🪑家具工場</span></td></tr>
+<tr><td class="n">9</td><td class="p">—</td><td class="p">11%</td><td><span class="e">⛏️鉱山</span>・<span class="e">🍽️ファミレス</span></td></tr>
+<tr><td class="n">10</td><td class="p">—</td><td class="p">8%</td><td><span class="e">🍽️ファミレス</span>・<span class="e">🍎りんご園</span></td></tr>
+<tr><td class="n">11</td><td class="p">—</td><td class="p">6%</td><td><span class="e">🥬青果市場</span></td></tr>
+<tr><td class="n">12</td><td class="p">—</td><td class="p">3%</td><td><span class="e">🥬青果市場</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted" style="margin-top:8px">ゲームの中でも「出目表」タブで、誰が何枚持っているかと一緒に見られます。</p>
+  </section>
+
+  <section class="panel" id="details">
+    <h2><span class="mark">📝</span>細かいルール</h2>
+    <ul class="rules-list">
+      <li><b>払えないとき</b>：赤のカードやスタジアムなどで払うコインが足りなければ、持っている分だけ払います。借金にはなりません。</li>
+      <li><b>赤が何人も働くとき</b>：振った人から見て、<b>手番と逆回り</b>の順に払います。途中でコインがなくなったら、後の人はもらえません。</li>
+      <li><b>紫のカード</b>：同じ種類は1人1枚まで。違う種類なら複数持てます。働く順はスタジアム → テレビ局 → ビジネスセンター。</li>
+      <li><b>建設は1手番に1つ</b>：施設かランドマークのどちらか1つだけ。</li>
+      <li><b>0コインのとき</b>：建設のときに0コインなら、銀行から1コインもらえます。</li>
+      <li><b>2個振りの目</b>：2個の合計を使います。2個振りでは1は出ないので、麦畑（目1）は1個振りのときだけ働きます。</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="tips">
+    <h2><span class="mark">💡</span>遊ぶときのコツ</h2>
+    <ul class="tips">
+      <li><b>まずは駅。</b>4コインと安く、2個振りで大きな収入のカードが狙えるようになります。</li>
+      <li><b>青は人の番でももらえる。</b>麦畑・牧場をたくさん持つと、毎回少しずつ入ってきます。</li>
+      <li><b>工場と組み合わせる。</b>牧場ならチーズ工場、森・鉱山なら家具工場、麦畑・りんご園なら青果市場。</li>
+      <li><b>赤は相手が多いほど得。</b>4人で遊ぶときのカフェやファミレスは強いです。</li>
+      <li><b>コインをためすぎない。</b>テレビ局やスタジアムで取られることがあります。</li>
+    </ul>
+    <p class="muted" style="margin-top:10px">港や空港が加わる追加ルールは <a href="harbor.html" style="color:var(--c-blue);font-weight:700">港の拡張のルール</a> へ。</p>
+  </section>
+
+  <footer>サイコロタウン　遊び方のまとめ<br><a href="../">サイコロタウンを開く</a>・<a href="harbor.html">港の拡張のルール</a></footer>
+</main>
+
+<script>
+  (function () {
+    var buttons = document.querySelectorAll('.filters button');
+    var cards = document.querySelectorAll('#card-list .card');
+    function apply(f) {
+      cards.forEach(function (c) { c.hidden = !(f === 'all' || c.dataset.color === f); });
+      buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.f === f)); });
+    }
+    buttons.forEach(function (b) { b.addEventListener('click', function () { apply(b.dataset.f); }); });
+  })();
+</script>
+
+</body>
+</html>

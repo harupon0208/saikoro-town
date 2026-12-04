@@ -14,7 +14,7 @@ import { RollTable } from './components/RollTable';
 import { Sheet } from './components/Sheet';
 import { COLOR_NAMES, incomeFormula, rollsLabel } from './labels';
 import type { Settings } from './settings';
-import { HARBOR_RULES_URL } from './OptionsPicker';
+import { BASIC_RULES_URL, HARBOR_RULES_URL } from './OptionsPicker';
 import { playSound } from './sound/synth';
 import { useMediaQuery } from './useMediaQuery';
 import type { NetInfo } from '../net/stats';
@@ -713,6 +713,9 @@ function SettingsSheet({
           onPointerUp={() => playSound('coin')}
         />
       </label>
+      <a className="btn wide rules-btn" href={BASIC_RULES_URL} target="_blank" rel="noopener">
+        🎲 遊び方を見る
+      </a>
       {harbor && (
         <a className="btn wide rules-btn" href={HARBOR_RULES_URL} target="_blank" rel="noopener">
           ⚓ 港の拡張のルールを見る
